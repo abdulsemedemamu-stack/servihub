@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { pool } from '../lib/db';
+import { signToken } from '../lib/auth';
+import { authenticate } from '../middleware/auth';
+const r = Router();
+const credentials = z.object({ email: z.string().email().max(254), password: z.string().min(8).max(100), role: z.enum(['customer','provider']).default('customer'), fullName: z.string().trim().min(2).max(120) });
+r.post('/register', async (req,res,next) => { try { const v=credentials.parse(req.body); const hash=await bcrypt.hash(v.password,12); const result=await pool.query('INSERT INTO users(email,password_hash,role,full_name) VALUES($1,$2,$3,$4) RETURNING id,email,role,full_name',[v.email.toLowerCase(),hash,v.role,v.fullName]); const u=result.rows[0]; res.status(201).json({token:signToken({id:u.id,email:u.email,role:u.role}),user:u}); } catch(e:any) { if(e?.code==='23505') return res.status(409).json({error:'Email is already registered'}); next(e); } });
+r.post('/login', async(req,res,next)=>{try{const v=z.object({email:z.string().email(),password:z.string().min(1)}).parse(req.body);const q=await pool.query('SELECT id,email,password_hash,role,full_name,active FROM users WHERE email=$1',[v.email.toLowerCase()]);const u=q.rows[0];if(!u||!u.active||!(await bcrypt.compare(v.password,u.password_hash)))return res.status(401).json({error:'Invalid email or password'});res.json({token:signToken({id:u.id,email:u.email,role:u.role}),user:{id:u.id,email:u.email,role:u.role,full_name:u.full_name}});}catch(e){next(e)}});
+r.get('/me',authenticate,async(req,res,next)=>{try{const q=await pool.query('SELECT id,email,role,full_name,phone,created_at FROM users WHERE id=$1',[req.user!.id]);res.json({user:q.rows[0]});}catch(e){next(e)}});
+export default r;
