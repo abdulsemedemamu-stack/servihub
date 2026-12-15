@@ -37,12 +37,15 @@ r.get('/providers', async (req, res, next) => {
         p.description,
         p.average_rating,
         p.review_count,
-        u.full_name
+        u.full_name,
+        (SELECT MIN(ps.price_etb) FROM provider_services ps WHERE ps.provider_id=p.id AND ps.active=true) AS min_service_price_etb,
+        (SELECT COUNT(*)::int FROM provider_services ps WHERE ps.provider_id=p.id AND ps.active=true) AS active_service_count
       FROM provider_profiles p
       JOIN users u ON u.id = p.user_id
       LEFT JOIN service_categories c ON c.id = p.category_id
       WHERE
         p.approval_status = 'approved'
+        AND EXISTS (SELECT 1 FROM provider_services ps WHERE ps.provider_id=p.id AND ps.active=true)
         AND ($1::text IS NULL OR p.location ILIKE '%' || $1 || '%')
       ORDER BY p.average_rating DESC
     `, [
@@ -70,7 +73,9 @@ r.get('/providers/:id', async (req, res, next) => {
         p.description,
         p.average_rating,
         p.review_count,
-        u.full_name
+        u.full_name,
+        (SELECT MIN(ps.price_etb) FROM provider_services ps WHERE ps.provider_id=p.id AND ps.active=true) AS min_service_price_etb,
+        (SELECT COUNT(*)::int FROM provider_services ps WHERE ps.provider_id=p.id AND ps.active=true) AS active_service_count
       FROM provider_profiles p
       JOIN users u ON u.id = p.user_id
       LEFT JOIN service_categories c ON c.id = p.category_id

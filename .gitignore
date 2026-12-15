@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# ServiHub secrets and database backups
+.env
+.env.*
+!.env.example
+*.dump
